@@ -1,9 +1,13 @@
-import { S3Client, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { rebuildTrie } from "./rebuildTrie.js";
+import { Redis } from "@upstash/redis";
 
-const s3 = new S3Client({ region: "ap-southeast-2" });
+const redis = new Redis({
+    url: process.env.UPSTASH_REDIS_REST_URL,
+    token: process.env.UPSTASH_REDIS_REST_TOKEN,
+})
 
-let loadedETag = null;
+
+let loadedVersion = null;
 let syncInProgress = false;
 
 const logWithTimestamp = (message) => {
@@ -12,29 +16,29 @@ const logWithTimestamp = (message) => {
     console.log(`\x1b[33m[${timestamp}]\x1b[0m ${message}`);
 };
 
+
 export const syncTrieIfChanged = async () => {
     if (syncInProgress) return;
 
     syncInProgress = true;
-    logWithTimestamp("Checking S3 for terms file updates.");
+    logWithTimestamp("Checking Redis for terms file version.");
 
     try {
-        const { ETag } = await s3.send(
-            new HeadObjectCommand({
-                Bucket: process.env.S3_BUCKET_PATH,
-                Key: "terms/terms.jsonl.gz",
-            })
-        );
+        const version = await redis.get("terms_file_version");
 
-        if (ETag === loadedETag) {
-            logWithTimestamp("Terms file in AWS S3 has not changed, continuing with existing data.");
-            return; // File has not changed
+        if (!version) {
+            throw new Error("terms_file_version not found in Redis");
         }
 
-        await rebuildTrie();
-        loadedETag = ETag;
+        if (version === loadedVersion) {
+            logWithTimestamp("Terms file version unchanged, continuing with existing data.");
+            return; 
+        }
 
-        logWithTimestamp("Trie updated from S3.");
+        await rebuildTrie(version);
+        loadedVersion = version;
+
+        logWithTimestamp(`Trie updated to terms-v${version}.jsonl.gz`);
     } catch (error) {
         console.error(`[${new Date().toLocaleString()}] Trie sync failed:`, error);
         throw error;

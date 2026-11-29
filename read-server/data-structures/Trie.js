@@ -40,19 +40,19 @@ export class Trie {
             for (let i = start;
                 i < start + SYSTEM_CONFIG.numberOfSuggestions;
                 i++) {
-                    if(lookupTable[i] !== -1) {
-                        results.push(lookupTable[i]);
-                    }
+                if (lookupTable[i] !== -1) {
+                    results.push(lookupTable[i]);
+                }
             }
 
-            return {results, nodeVisits};
+            return { results, nodeVisits };
         }
 
         const traverse = (node, depth) => {
             if (depth > TRIE_CONFIG.maxDepthOfSubtreeSearch) return;
-            
+
             nodeVisits++;
-            
+
             if (node.getTermIndex() !== -1) {
                 results.push(node.getTermIndex());
             }
@@ -61,8 +61,7 @@ export class Trie {
                 traverse(childNode, depth + 1);
             }
         };
-
-
+        
         traverse(currentNode, 0);
 
         return { results, nodeVisits };

@@ -1,7 +1,8 @@
 /*
     trienode {
         termIndex: Number : -1 if not a valid term,
-        children: Map(),
+        characterEdges = {},
+        lookupTableIndex = Number: -1 if no looup table index assigned,
     }
 */
 

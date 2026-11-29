@@ -9,7 +9,12 @@ import { SYSTEM_CONFIG } from "./config/system.config.js";
 
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+
+const PORT = process.env.PORT;
+if(!PORT) {
+    console.log("Port not found!!", { port: PORT });
+}
+
 const TRIE_UPDATE_INTERVAL_MS = SYSTEM_CONFIG.trieUpdatePollingPeriod * 60 * 1000;
 
 app.use(cors());

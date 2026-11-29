@@ -1,3 +1,3 @@
 export const TRIE_CONFIG = {
-    maxDepthOfSubtreeSearch: 40,
+    maxDepthOfSubtreeSearch: 50,
 }

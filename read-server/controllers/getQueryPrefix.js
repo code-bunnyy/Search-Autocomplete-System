@@ -5,6 +5,7 @@ import { queryCache } from "../store/QueryLFUCache.js";
 import { LFUCacheConfig } from "../config/LFUCache.config.js";
 
 export const getQueryPrefix = (req, res) => {
+
     const prefix = req.query.prefix;
     const formattedPrefix = formatString(prefix, true);
 
@@ -19,7 +20,7 @@ export const getQueryPrefix = (req, res) => {
 
     if (indexes === undefined) {
         const { results, nodeVisits } = termTrie.query(formattedPrefix);
-        
+
         indexes = results;
         visitedNodes = nodeVisits;
 
@@ -29,7 +30,7 @@ export const getQueryPrefix = (req, res) => {
 
         indexes = indexes.slice(0, 10);
 
-        if(visitedNodes > LFUCacheConfig.minimumNodeVisitsForCaching) {
+        if (visitedNodes > LFUCacheConfig.minimumNodeVisitsForCaching) {
             queryCache.set(formattedPrefix, indexes);
         }
     }

@@ -1,4 +1,6 @@
-import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { BlobServiceClient } from "@azure/storage-blob";
+import { DefaultAzureCredential } from "@azure/identity";
+
 import zlib from "node:zlib";
 import readline from "node:readline";
 
@@ -17,20 +19,24 @@ import { queryCache } from "../store/QueryLFUCache.js";
 import { LOOKUP_TABLE_CONFIG } from "../config/lookupTable.config.js";
 import { setLookupTable } from "../store/LookupTable.js";
 
-export const rebuildTrie = async () => {
+
+const blobServiceClient = new BlobServiceClient(
+    `https://${process.env.AZURE_STORAGE_ACCOUNT_NAME}.blob.core.windows.net`,
+    new DefaultAzureCredential()
+);
+
+
+export const rebuildTrie = async (version) => {
     try {
-        const s3 = new S3Client({ region: "ap-southeast-2" });
+        const blobName = `terms-v${version}.jsonl.gz`;
+        const blobClient = blobServiceClient
+            .getContainerClient(process.env.AZURE_CONTAINER_NAME)
+            .getBlobClient(blobName);
 
-        console.log("Bucket Path : ", process.env.S3_BUCKET_PATH);
-        const command = new GetObjectCommand({
-            Bucket: process.env.S3_BUCKET_PATH,
-            Key: "terms/terms.jsonl.gz",
-        });
-
-        const { Body } = await s3.send(command);
+        const { readableStreamBody } = await blobClient.download();
 
         const lines = readline.createInterface({
-            input: Body.pipe(zlib.createGunzip()),
+            input: readableStreamBody.pipe(zlib.createGunzip()),
             crlfDelay: Infinity,
         });
 
@@ -61,7 +67,7 @@ export const rebuildTrie = async () => {
                 ? item.R
                 : (item.R / maxRecencyValue);
 
-            item.priority = 
+            item.priority =
                 PRIORITY_WEIGHTS.recency * normalizedRecency +
                 PRIORITY_WEIGHTS.popularity * normalizedPopularity +
                 PRIORITY_WEIGHTS.ctr * item.CTR;
@@ -69,7 +75,7 @@ export const rebuildTrie = async () => {
             new_trie.insert(formatString(item.term, true), index);
         });
 
-        
+
         let newLookupTable = new Int32Array(LOOKUP_TABLE_CONFIG.tableSize).fill(-1);
 
         new_trie.assignPrefixLookupTableIndexes()
@@ -80,7 +86,7 @@ export const rebuildTrie = async () => {
         updateTermStoreArray(new_term_store_array);
         queryCache.clear();
 
-        console.log("Trie rebuilt successfully");
+        console.log(`Trie rebuilt successfully with ${blobName}`);
     }
 
     catch (error) {
