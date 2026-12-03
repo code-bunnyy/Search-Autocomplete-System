@@ -40,7 +40,8 @@ export const rebuildTrie = async (version) => {
             crlfDelay: Infinity,
         });
 
-        const new_term_store_array = [];
+        const new_term_store_array = [],
+            termsTemporaryStore = [];
 
         let maxRecencyValue = 0,
             maxPopularityValue = 0;
@@ -52,29 +53,35 @@ export const rebuildTrie = async (version) => {
             if (!validTerm(item.term)) continue;
 
             item.term = formatString(item.term);
-            new_term_store_array.push(item);
-            maxRecencyValue = Math.max(maxRecencyValue, item.R)
-            maxPopularityValue = Math.max(maxPopularityValue, item.P);
+            termsTemporaryStore.push(item);
+
+            maxRecencyValue = Math.max(maxRecencyValue, item.r)
+            maxPopularityValue = Math.max(maxPopularityValue, item.p);
         }
 
+        for (let item of termsTemporaryStore) {
+            let normalizedPopularity = (maxPopularityValue === 0)
+                ? item.p
+                : (item.p / maxPopularityValue);
+            let normalizedRecency = (maxRecencyValue === 0)
+                ? item.r
+                : (item.r / maxRecencyValue);
+
+            let formattedItem = {
+                term: formatString(item.term),
+                priority: PRIORITY_WEIGHTS.recency * normalizedRecency +
+                    PRIORITY_WEIGHTS.popularity * normalizedPopularity +
+                    PRIORITY_WEIGHTS.ctr * item.ctr,
+            }
+
+            new_term_store_array.push(formattedItem);
+        }
+        
         const new_trie = new Trie();
 
         new_term_store_array.forEach((item, index) => {
-            let normalizedPopularity = (maxPopularityValue === 0)
-                ? item.P
-                : (item.P / maxPopularityValue);
-            let normalizedRecency = (maxRecencyValue === 0)
-                ? item.R
-                : (item.R / maxRecencyValue);
-
-            item.priority =
-                PRIORITY_WEIGHTS.recency * normalizedRecency +
-                PRIORITY_WEIGHTS.popularity * normalizedPopularity +
-                PRIORITY_WEIGHTS.ctr * item.CTR;
-
             new_trie.insert(formatString(item.term, true), index);
         });
-
 
         let newLookupTable = new Int32Array(LOOKUP_TABLE_CONFIG.tableSize).fill(-1);
 

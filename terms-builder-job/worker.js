@@ -108,10 +108,6 @@ try {
 
     }
 
-    // const builtTable = await pgClient.query(`SELECT * FROM ${tableName};`);
-    // console.log(`Data from ${tableName} : `);
-    // console.table(builtTable.rows);
-
 
     const x = (7 * 24) / builderJobConfig.updateInterval; // 7 days / updateInterval
     const F = Math.pow(100, 1 / x); // you didn't give a value for f, set it here
@@ -120,7 +116,6 @@ try {
     try {
         await pgClient.query("BEGIN");
 
-        // 0) add missing terms with 0 in every column
         await pgClient.query(`
             INSERT INTO terms (term)
             SELECT term FROM ${tableName}
@@ -129,20 +124,20 @@ try {
 
         await pgClient.query("UPDATE terms SET r = r / $1", [F]);
 
-        // 1-4) update using old values, so ctr uses the old c_st
         await pgClient.query(`
             UPDATE terms t
             SET
                 p    = SQRT(t.p * t.p + s.c),
                 r    = t.r + s.c,
+                c_st = t.c_st + s.c_s,
+                n_st = t.n_st + s.n_s,
                 ctr  = CASE
-                        WHEN (t.c_st + s.n_s * t.ctr) = 0 THEN 0
-                        ELSE ((t.c_st + s.c_s) * t.ctr) / (t.c_st + s.n_s * t.ctr)
-                    END,
-                c_st = t.c_st + s.c_s
+                        WHEN (t.n_st + s.n_s) = 0 THEN 0
+                        ELSE (t.c_st + s.c_s)::float / (t.n_st + s.n_s)
+                    END
             FROM ${tableName} s
             WHERE t.term = s.term
-        `, []);
+        `);
 
         await pgClient.query("COMMIT");
         console.log("Merge done");
@@ -162,7 +157,9 @@ try {
     const termsContainer = blobServiceClient.getContainerClient("terms");
     const blockBlobClient = termsContainer.getBlockBlobClient(blobName);
 
-    const rowStream = pgClient.query(new QueryStream("SELECT * FROM terms"));
+    const rowStream = pgClient.query(
+        new QueryStream("SELECT term, p, r, ctr FROM terms")
+    );
 
     const source = Readable.from(
         (async function* () {
@@ -191,6 +188,6 @@ catch (error) {
 }
 
 finally {
-    if (tableName) await pgClient.query(`DROP TABLE IF EXISTS ${tableName};`).catch(() => {});
+    if (tableName) await pgClient.query(`DROP TABLE IF EXISTS ${tableName};`).catch(() => { });
     await pgClient.end().catch(() => { });
 }
